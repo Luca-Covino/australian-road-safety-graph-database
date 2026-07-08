@@ -1,0 +1,13 @@
+# Original assignment submission files (kept locally, not published)
+_originals/
+
+# R
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
+
+# OS
+Thumbs.db
+.DS_Store

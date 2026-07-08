@@ -1,0 +1,169 @@
+---
+title: "ETL — Australian Road Safety Graph Database"
+output: html_document
+---
+
+This notebook transforms the cleaned Australian Road Deaths Database (ARDD) extract
+(`data/raw/road_fatalities_clean.csv`) into node and relationship CSVs ready for
+import into Neo4j (`data/neo4j/`). Paths are relative to this `etl/` directory.
+
+## Nodes
+
+### Crash
+
+```{r}
+df <- read.csv("../data/raw/road_fatalities_clean.csv")
+
+crashes <- df[, c("ID", "Crash.ID", "Year", "Month", "Dayweek", "Time",
+                  "Crash.Type", "Number.Fatalities", "Speed.Limit")]
+
+names(crashes) <- c("id", "crashID", "year", "month", "dayweek", "time",
+                    "crashType", "numberFatalities", "speedLimit")
+
+write.csv(crashes, "../data/neo4j/crashes.csv", row.names = FALSE)
+```
+
+### Location
+
+```{r}
+locations <- df[, c("National.LGA.Name.2024",
+                    "SA4.Name.2021",
+                    "National.Remoteness.Areas",
+                    "National.Road.Type",
+                    "State")]
+
+names(locations) <- c("lga", "sa4", "remoteness", "roadType", "state")
+
+locations <- unique(locations)
+
+locations$locationID <- 1:nrow(locations)
+
+locations <- locations[, c("locationID", "lga", "sa4", "remoteness", "roadType", "state")]
+
+write.csv(locations, "../data/neo4j/locations.csv", row.names = FALSE)
+```
+
+### RoadUser
+
+```{r}
+road_users <- df[, c("ID", "Road.User", "Gender", "Age", "Age.Group")]
+
+names(road_users) <- c("crashNodeID", "roadUserType", "gender", "age", "ageGroup")
+
+road_users$roadUserID <- 1:nrow(road_users)
+
+road_users <- road_users[, c("roadUserID", "crashNodeID", "roadUserType", "gender", "age", "ageGroup")]
+
+write.csv(road_users, "../data/neo4j/road_users.csv", row.names = FALSE)
+```
+
+### Vehicle types (Bus, HeavyRigidTruck, ArticulatedTruck)
+
+```{r}
+bus <- data.frame(vehicleID = 1, type = "Bus")
+rigid <- data.frame(vehicleID = 2, type = "HeavyRigidTruck")
+articulated <- data.frame(vehicleID = 3, type = "ArticulatedTruck")
+
+write.csv(bus, "../data/neo4j/bus.csv", row.names = FALSE)
+write.csv(rigid, "../data/neo4j/rigid_truck.csv", row.names = FALSE)
+write.csv(articulated, "../data/neo4j/articulated_truck.csv", row.names = FALSE)
+```
+
+### TimeContext
+
+```{r}
+time_contexts <- df[, c("Time.of.day", "Day.of.week", "Dayweek",
+                        "Christmas.Period", "Easter.Period")]
+
+names(time_contexts) <- c("timeOfDay", "dayOfWeekCategory", "dayweek",
+                          "isChristmasPeriod", "isEasterPeriod")
+
+time_contexts <- unique(time_contexts)
+
+time_contexts$timeContextID <- 1:nrow(time_contexts)
+
+time_contexts <- time_contexts[, c("timeContextID", "timeOfDay", "dayOfWeekCategory",
+                                   "dayweek", "isChristmasPeriod", "isEasterPeriod")]
+
+write.csv(time_contexts, "../data/neo4j/time_contexts.csv", row.names = FALSE)
+```
+
+## Relationships
+
+### OCCURRED_AT (Crash → Location)
+
+```{r}
+locations <- read.csv("../data/neo4j/locations.csv")
+
+df <- read.csv("../data/raw/road_fatalities_clean.csv")
+
+crash_location_map <- df[, c("ID", "National.LGA.Name.2024",
+                             "SA4.Name.2021",
+                             "National.Remoteness.Areas",
+                             "National.Road.Type",
+                             "State")]
+names(crash_location_map) <- c("crashID", "lga", "sa4", "remoteness", "roadType", "state")
+
+rel_occuredat <- merge(crash_location_map, locations,
+                       by = c("lga", "sa4", "remoteness", "roadType", "state"))
+
+rel_occuredat <- rel_occuredat[, c("crashID", "locationID")]
+
+write.csv(rel_occuredat, "../data/neo4j/rel_occuredat_crash_location.csv", row.names = FALSE)
+```
+
+### KILLED (Crash → RoadUser)
+
+```{r}
+df <- read.csv("../data/raw/road_fatalities_clean.csv")
+
+rel_killed <- data.frame(
+  roadUserID = 1:nrow(df),
+  crashID = df$ID
+)
+
+rel_killed <- rel_killed[, c("crashID", "roadUserID")]
+
+write.csv(rel_killed, "../data/neo4j/rel_killed_crash_roaduser.csv", row.names = FALSE)
+```
+
+### INVOLVED (Crash → Bus / HeavyRigidTruck / ArticulatedTruck)
+
+```{r}
+df <- read.csv("../data/raw/road_fatalities_clean.csv")
+
+rel_bus <- df[df$Bus.Involvement == "Yes", c("ID"), drop = FALSE]
+rel_bus$vehicleID <- 1
+names(rel_bus) <- c("crashID", "vehicleID")
+write.csv(rel_bus, "../data/neo4j/rel_involved_crash_bus.csv", row.names = FALSE)
+
+rel_rigid <- df[df$Heavy.Rigid.Truck.Involvement == "Yes", c("ID"), drop = FALSE]
+rel_rigid$vehicleID <- 2
+names(rel_rigid) <- c("crashID", "vehicleID")
+write.csv(rel_rigid, "../data/neo4j/rel_involved_crash_rigidtruck.csv", row.names = FALSE)
+
+rel_articulated <- df[df$Articulated.Truck.Involvement == "Yes", c("ID"), drop = FALSE]
+rel_articulated$vehicleID <- 3
+names(rel_articulated) <- c("crashID", "vehicleID")
+write.csv(rel_articulated, "../data/neo4j/rel_involved_crash_articulated.csv", row.names = FALSE)
+```
+
+### DURING (Crash → TimeContext)
+
+```{r}
+df <- read.csv("../data/raw/road_fatalities_clean.csv")
+time_contexts <- read.csv("../data/neo4j/time_contexts.csv")
+
+df_context <- df[, c("ID", "Time.of.day", "Day.of.week", "Dayweek",
+                     "Christmas.Period", "Easter.Period")]
+names(df_context) <- c("crashID", "timeOfDay", "dayOfWeekCategory", "dayweek",
+                       "isChristmasPeriod", "isEasterPeriod")
+
+rel_during <- merge(df_context, time_contexts,
+                    by = c("timeOfDay", "dayOfWeekCategory", "dayweek",
+                           "isChristmasPeriod", "isEasterPeriod"))
+
+rel_during <- rel_during[, c("crashID", "timeContextID")]
+
+write.csv(rel_during, "../data/neo4j/rel_during_crash_timecontext.csv", row.names = FALSE)
+```
