@@ -100,3 +100,13 @@ Beyond Cypher queries, graph algorithms offer further insights. Breadth-first se
 1. Oracle, "Introduction to Property Graphs," [Oracle Property Graph Documentation](https://docs.oracle.com/en/database/oracle/property-graph/25.2/spgdg/introduction-property-graphs.html), 2024.
 2. Neo4j, "Arrows: A Graph Sketching Tool," [Neo4j Labs](https://neo4j.com/labs/arrows/).
 3. Neo4j, "Breadth-First Search," [Neo4j Graph Data Science Documentation](https://neo4j.com/docs/graph-data-science/current/algorithms/bfs/), 2024.
+
+## Origin
+
+This project was originally completed as an assignment for a data warehousing unit
+during my Master of Data Science, and has been restructured here as a standalone
+project. The graph model, ETL code, and Cypher queries are my original submission. Queries 1–7 in [cypher/queries.cypher](cypher/queries.cypher)
+answer analysis questions set by the unit, while queries 8–9 are my own. The
+[companion data warehouse project](https://github.com/Luca-Covino/australian-road-safety-data-warehouse)
+originated from the same unit.
+
